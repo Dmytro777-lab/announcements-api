@@ -6,14 +6,19 @@ REST API на Node.js, Express і TypeScript. Дані зберігаються 
 
 ## Запуск
 
-Потрібні Node.js 22.12+ або 24, npm і PostgreSQL. Створіть порожню базу даних `announcements`.
+Потрібні Node.js 22.12+ або 24, npm і PostgreSQL. Створіть порожню базу даних `announcements`. Відкрийте папку проєкту з гілки `hw-3` або розпакованого архіву.
 
 ```bash
 npm ci
 cp .env.example .env
 ```
 
-У `.env` вкажіть адресу бази у `DATABASE_URL` і секретний ключ у `JWT_SECRET`. Щоб згенерувати ключ, виконайте `openssl rand -hex 32` і скопіюйте результат у `JWT_SECRET`.
+Заповніть `.env` перед запуском.
+
+- У `DATABASE_URL` вкажіть рядок підключення до бази даних.
+- Для `JWT_SECRET` згенеруйте ключ командою `openssl rand -hex 32`.
+- У `ALLOWED_ORIGINS` перелічіть через кому дозволені адреси клієнтів. Для локального запуску можна залишити значення з прикладу.
+- Для завантаження фото вкажіть `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` і `CLOUDINARY_API_SECRET` з облікового запису Cloudinary.
 
 ```bash
 npx prisma migrate deploy
@@ -23,11 +28,21 @@ npm start
 
 Відкрийте [Swagger UI](http://localhost:3000/api-docs/). Для запуску з автоматичним перезапуском використовуйте `npm run dev`, для перевірки типів — `npm run typecheck`.
 
+Команда `npm test` запускає Vitest. Для одного запуску без відстеження змін виконайте `npm test -- --run`.
+
 ## Автентифікація
 
 Зареєструйтеся через `POST /auth/register` або увійдіть через `POST /auth/login`. У Swagger натисніть **Authorize** і вставте значення `accessToken`. Для запитів з іншого клієнта передайте заголовок `Authorization: Bearer <accessToken>`.
 
 Access token діє 15 хвилин, refresh token — 7 днів. Для оновлення надішліть `{"refreshToken":"<refreshToken>"}` на `POST /auth/refresh`. Збережіть обидва нові токени. Попередній refresh token після оновлення, повторного входу або виходу стає недійсним.
+
+Для всіх маршрутів `/auth` діє спільний ліміт у 10 запитів з однієї IP-адреси за 15 хвилин. Після перевищення ліміту сервер повертає `429`.
+
+## Оголошення з фото
+
+У Swagger відкрийте `POST /announcements`, натисніть **Try it out** і виберіть `multipart/form-data`. Заповніть `title` (5–50 символів), `description` (від 10 символів), `price` (більше нуля) і `category` (`sale`, `service`, `job` або `other`). За бажанням додайте фото в поле `image` і натисніть **Execute**.
+
+Сервер завантажує фото в Cloudinary та зберігає в базі лише посилання `imageUrl`. Через `PATCH /announcements/:id` можна замінити лише фото. Якщо змінити інші поля без файлу, попереднє фото збережеться. Обидва маршрути також приймають JSON без файлу.
 
 ## Маршрути
 

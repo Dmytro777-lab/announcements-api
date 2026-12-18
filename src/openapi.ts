@@ -33,6 +33,7 @@ const tokens = z.object({ accessToken: z.string(), refreshToken: z.string() });
 const session = tokens.extend({ user });
 const announcement = announcementSchema.extend({
   id: z.int(),
+  imageUrl: z.url().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   user,
@@ -51,6 +52,20 @@ function json(schema: z.ZodType) {
   return { content: { "application/json": { schema } } };
 }
 
+const image = z.string().openapi({ type: "string", format: "binary" }).optional();
+const form = announcementSchema.extend({ image });
+
+function announcementBody(schema: z.ZodType, multipart: z.ZodType) {
+  return {
+    required: true,
+    content: {
+      "multipart/form-data": { schema: multipart },
+      "application/json": { schema },
+    },
+  };
+}
+
+const tooMany = { description: "Too many requests, please try again later" };
 const invalid = { description: "Validation failed" };
 const unauthorized = { description: "Unauthorized" };
 const denied = { description: "Access denied" };
@@ -66,6 +81,7 @@ registry.registerPath({
     201: { description: "Registered", ...json(session) },
     400: invalid,
     409: { description: "Username or email already taken" },
+    429: tooMany,
   },
 });
 
@@ -79,6 +95,7 @@ registry.registerPath({
     200: { description: "Signed in", ...json(session) },
     400: invalid,
     401: { description: "Invalid credentials" },
+    429: tooMany,
   },
 });
 
@@ -91,6 +108,7 @@ registry.registerPath({
   responses: {
     200: { description: "Tokens renewed", ...json(tokens) },
     401: { description: "Invalid refresh token" },
+    429: tooMany,
   },
 });
 
@@ -100,7 +118,7 @@ registry.registerPath({
   tags: ["Auth"],
   summary: "Revoke the current user's refresh token",
   security,
-  responses: { 204: { description: "Signed out" }, 401: unauthorized },
+  responses: { 204: { description: "Signed out" }, 401: unauthorized, 429: tooMany },
 });
 
 registry.registerPath({
@@ -112,6 +130,7 @@ registry.registerPath({
   responses: {
     200: { description: "Profile", ...json(user.extend({ createdAt: z.iso.datetime() })) },
     401: unauthorized,
+    429: tooMany,
   },
 });
 
@@ -144,9 +163,9 @@ registry.registerPath({
   method: "post",
   path: "/announcements",
   tags: ["Announcements"],
-  summary: "Create an announcement",
+  summary: "Create an announcement with an optional image",
   security,
-  request: { body: { required: true, ...json(announcementSchema) } },
+  request: { body: announcementBody(announcementSchema, form) },
   responses: {
     201: { description: "Created", ...json(announcement) },
     400: invalid,
@@ -158,9 +177,9 @@ registry.registerPath({
   method: "patch",
   path: "/announcements/{id}",
   tags: ["Announcements"],
-  summary: "Update at least one field of your announcement",
+  summary: "Update at least one field or upload a new image",
   security,
-  request: { params: paramsSchema, body: { required: true, ...json(updateSchema) } },
+  request: { params: paramsSchema, body: announcementBody(updateSchema, form.partial()) },
   responses: {
     200: { description: "Updated", ...json(announcement) },
     400: invalid,

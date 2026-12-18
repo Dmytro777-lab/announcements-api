@@ -1,12 +1,31 @@
+import "dotenv/config";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
+import cors from "cors";
+import helmet from "helmet";
+import createError from "http-errors";
+import { MulterError } from "multer";
+import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
+import logger from "./src/logger.ts";
 import { generateOpenApiDocument } from "./src/openapi.ts";
 import authRoutes from "./src/routes/auth.routes.ts";
 import announcementRoutes from "./src/routes/announcements.routes.ts";
 
 const app = express();
+const origins = process.env.ALLOWED_ORIGINS?.split(",").map((origin) => origin.trim()) ?? [];
 
+app.use(pinoHttp({ logger }));
+app.use(helmet());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || origins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(createError(403, "Origin not allowed"));
+    }
+  },
+}));
 app.use(express.json());
 app.use("/auth", authRoutes);
 app.use("/announcements", announcementRoutes);
@@ -19,6 +38,14 @@ app.use((_req: Request, res: Response) => {
 });
 
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof MulterError) {
+    return res.status(400).json({ error: err.message });
+  }
+
+  if (err.http_code === 400) {
+    return res.status(400).json({ error: "Image upload rejected" });
+  }
+
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({
       error: "Validation failed",
@@ -44,14 +71,12 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     return res.status(400).json({ error: "Foreign key constraint failed" });
   }
 
-  console.error(err);
+  logger.error({ err }, "Request failed");
   res.status(500).json({ error: "Internal server error" });
 });
 
 const PORT = process.env.PORT || 3000;
 
 app.listen(PORT, () => {
-  console.log(
-    `Server is running on port ${PORT}: http://localhost:${PORT}/api-docs`,
-  );
+  logger.info({ port: PORT }, "Server started");
 });

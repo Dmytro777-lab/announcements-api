@@ -7,10 +7,7 @@ export const announcementSchema = z.object({
   category: z.enum(["sale", "service", "job", "other"]),
 });
 
-export const updateSchema = announcementSchema.partial().refine(
-  (data) => Object.keys(data).length > 0,
-  "Provide at least one field",
-);
+export const updateSchema = announcementSchema.partial();
 
 export const paramsSchema = z.object({
   id: z.coerce.number().int().positive().max(2147483647),

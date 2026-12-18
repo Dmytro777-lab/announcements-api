@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import bcrypt from "bcrypt";
 import createError from "http-errors";
 import prisma from "../../prisma/client.ts";
+import logger from "../logger.ts";
 import { createTokens, verifyToken } from "../middleware/authenticate.ts";
 import { refreshSchema } from "../validators/auth.validator.ts";
 
@@ -28,6 +29,7 @@ export const register: RequestHandler = async (_req, res) => {
     return { user, ...tokens };
   });
 
+  logger.info({ userId: result.user.id }, "User registered");
   res.status(201).json(result);
 };
 
@@ -50,6 +52,7 @@ export const login: RequestHandler = async (_req, res) => {
     create: { userId: user.id, token: tokens.refreshToken },
   });
 
+  logger.info({ userId: user.id }, "User logged in");
   res.json({ user, ...tokens });
 };
 

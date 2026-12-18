@@ -1,7 +1,21 @@
 import type { RequestHandler } from "express";
+import { v2 as cloudinary } from "cloudinary";
 import createError from "http-errors";
 import prisma from "../../prisma/client.ts";
+import logger from "../logger.ts";
 import { userFields } from "./auth.controller.ts";
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
+
+async function uploadImage(file: Express.Multer.File) {
+  const image = await cloudinary.uploader.upload(file.path, { folder: "announcements" });
+  logger.info({ imageId: image.public_id }, "Photo uploaded");
+  return image.secure_url;
+}
 
 const fields = {
   id: true,
@@ -9,6 +23,7 @@ const fields = {
   description: true,
   price: true,
   category: true,
+  imageUrl: true,
   createdAt: true,
   updatedAt: true,
   user: { select: userFields },
@@ -52,11 +67,13 @@ export const getById: RequestHandler = async (_req, res) => {
 };
 
 export const create: RequestHandler = async (req, res) => {
+  const imageUrl = req.file ? await uploadImage(req.file) : undefined;
   const announcement = await prisma.announcement.create({
-    data: { ...res.locals.body, userId: req.user.sub },
+    data: { ...res.locals.body, userId: req.user.sub, imageUrl },
     select: fields,
   });
 
+  logger.info({ announcementId: announcement.id, userId: req.user.sub }, "Announcement created");
   res.status(201).json(announcement);
 };
 
@@ -71,11 +88,18 @@ async function checkOwner(id: number, userId: number) {
 
 export const update: RequestHandler = async (req, res) => {
   const { id } = res.locals.params;
+  const data = res.locals.body;
+  if (!req.file && !Object.keys(data).length) {
+    res.status(400).json({ error: "Validation failed", details: ["Provide at least one field"] });
+    return;
+  }
+
   await checkOwner(id, req.user.sub);
+  if (req.file) data.imageUrl = await uploadImage(req.file);
 
   const announcement = await prisma.announcement.update({
     where: { id },
-    data: res.locals.body,
+    data,
     select: fields,
   });
 

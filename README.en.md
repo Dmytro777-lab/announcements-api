@@ -6,14 +6,19 @@ REST API built with Node.js, Express and TypeScript. Prisma stores data in Postg
 
 ## Setup
 
-You need Node.js 22.12+ or 24, npm and PostgreSQL. Create an empty database named `announcements`.
+You need Node.js 22.12+ or 24, npm and PostgreSQL. Create an empty database named `announcements`. Open the project folder from the `hw-3` branch or the extracted ZIP archive.
 
 ```bash
 npm ci
 cp .env.example .env
 ```
 
-In `.env`, set `DATABASE_URL` to your database connection string and `JWT_SECRET` to a secret key. Run `openssl rand -hex 32` to generate a key and copy the output into `JWT_SECRET`.
+Set the following values in `.env` before starting the server.
+
+- Set `DATABASE_URL` to your database connection string.
+- Run `openssl rand -hex 32` to generate a key for `JWT_SECRET`.
+- List the allowed client origins in `ALLOWED_ORIGINS`, separated by commas. The example values work for local development.
+- To upload photos, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` using your Cloudinary account details.
 
 ```bash
 npx prisma migrate deploy
@@ -23,11 +28,21 @@ npm start
 
 Open [Swagger UI](http://localhost:3000/api-docs/). Run `npm run dev` to restart the server automatically when files change, or `npm run typecheck` to check TypeScript types.
 
+Run `npm test` to start Vitest or `npm test -- --run` to run the tests once.
+
 ## Authentication
 
 Register via `POST /auth/register` or sign in via `POST /auth/login`. In Swagger, click **Authorize** and paste the value of `accessToken`. In other clients, send the `Authorization: Bearer <accessToken>` header.
 
 Access tokens expire after 15 minutes and refresh tokens after 7 days. Send `{"refreshToken":"<refreshToken>"}` to `POST /auth/refresh` and save both new tokens. Refreshing, signing in again or signing out invalidates the previous refresh token.
+
+All `/auth` routes share a limit of 10 requests per IP address every 15 minutes. Further requests during that window return `429`.
+
+## Announcements with photos
+
+In Swagger, open `POST /announcements`, click **Try it out** and select `multipart/form-data`. Enter a `title` (5–50 characters), a `description` (at least 10 characters), a `price` (greater than zero) and a `category` (`sale`, `service`, `job` or `other`). Optionally, choose a photo in the `image` field and click **Execute**.
+
+The server uploads the photo to Cloudinary and stores only its URL in `imageUrl`. Use `PATCH /announcements/:id` to replace just the photo. Updating other fields without a file keeps the existing photo. Both routes also accept JSON without a file.
 
 ## Routes
 
